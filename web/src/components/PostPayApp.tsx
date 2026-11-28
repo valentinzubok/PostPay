@@ -392,7 +392,9 @@ export function PostPayApp() {
         setTotal(head.total);
         // Newest first, one page at a time: the console never reads the whole registry.
         const pages = await Promise.all(registryPages(head.total, count).map((p) => listCampaigns(p.start, p.limit)));
-        const ids = pages.flatMap((page) => page.items.map((x) => x[0])).reverse();
+        const listed = pages.flatMap((page) => page.items.map((x) => x[0])).reverse();
+        // The main demo first (when it is among the loaded ones), then newest first.
+        const ids = listed.includes(DEMO_CAMPAIGN) ? [DEMO_CAMPAIGN, ...listed.filter((x) => x !== DEMO_CAMPAIGN)] : listed;
         const ds: Detail[] = [];
         for (const id of ids) {
           const d = await loadDetail(id, offsets.current[id] ?? 0, address);
@@ -774,7 +776,7 @@ export function PostPayApp() {
 
       <section style={{ marginTop: "2rem" }}>
         <div className="head">
-          <h2>Campaigns on chain (newest first)</h2>
+          <h2>Campaigns on chain (demo first, then newest)</h2>
           <button className="ghost" disabled={loading} onClick={() => void refresh()}>
             {loading ? "reading…" : "refresh"}
           </button>
