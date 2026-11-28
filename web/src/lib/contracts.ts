@@ -194,8 +194,8 @@ export type NewCampaign = {
 export function budgetOf(p: Pick<NewCampaign, "payout" | "maxPosts">): bigint {
   try {
     return BigInt(p.payout || "0") * BigInt(p.maxPosts || "0");
-  } catch (e) {
-    return emptyUnlessTransport(e, BigInt(0));
+  } catch {
+    return BigInt(0);
   }
 }
 
