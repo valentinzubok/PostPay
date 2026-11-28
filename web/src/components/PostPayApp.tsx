@@ -396,15 +396,20 @@ export function PostPayApp() {
         const ds: Detail[] = [];
         for (const id of ids) {
           const d = await loadDetail(id, offsets.current[id] ?? 0, address);
-          if (d) ds.push(d);
+          if (d) {
+            ds.push(d);
+            // Draw what is already read: one slow or failed read must not hide the rest.
+            setDetails((previous) => (previous.length > ds.length ? previous : [...ds]));
+          }
         }
         setDetails(ds);
         if (address) {
           setBalance(await getNativeBalance(address));
           setCredit(await getCredit(address));
         }
+        setErr((previous) => (previous.startsWith("Read failed:") ? "" : previous));
       } catch (e) {
-        setErr(`Error: ${e instanceof Error ? e.message : "read failed"}`);
+        setErr(`Read failed: ${e instanceof Error ? e.message : "no answer"}. Studio Dev allows about 30 reads a minute; press refresh to try again.`);
       } finally {
         setLoading(false);
       }
@@ -427,8 +432,9 @@ export function PostPayApp() {
         offsets.current[id] = d.offset;
         setDetails((prev) => prev.map((x) => (x.campaign.campaign_id === id ? d : x)));
       }
+      setErr((previous) => (previous.startsWith("Read failed:") ? "" : previous));
     } catch (e) {
-      setErr(`Error: ${e instanceof Error ? e.message : "read failed"}`);
+      setErr(`Read failed: ${e instanceof Error ? e.message : "no answer"}. Studio Dev allows about 30 reads a minute; press refresh to try again.`);
     } finally {
       setLoading(false);
     }
@@ -773,7 +779,7 @@ export function PostPayApp() {
             {loading ? "reading…" : "refresh"}
           </button>
         </div>
-        {details.length === 0 && !loading && <p className="muted">No campaigns yet.</p>}
+        {details.length === 0 && !loading && !err && <p className="muted">No campaigns yet.</p>}
         {details.map((d) => (
           <CampaignCard
             key={d.campaign.campaign_id}

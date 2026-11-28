@@ -1,3 +1,4 @@
+import { emptyUnlessTransport } from "./readError";
 import { CONTRACT_ADDRESS } from "./config";
 import { type Address, type TxStage, parseJson, readContract, writeAndWait } from "./genlayer";
 
@@ -119,8 +120,8 @@ export async function getCampaign(id: string): Promise<Campaign | null> {
   try {
     const c = parseJson<Campaign>(await read("get_campaign", [id]), {} as Campaign);
     return c.campaign_id ? c : null;
-  } catch {
-    return null;
+  } catch (e) {
+    return emptyUnlessTransport(e, null);
   }
 }
 export async function getBrief(id: string): Promise<string[]> {
@@ -130,8 +131,8 @@ export async function getPost(id: string, i: number): Promise<Post | null> {
   try {
     const p = parseJson<Post>(await read("get_post", [id, i]), {} as Post);
     return p.creator ? p : null;
-  } catch {
-    return null;
+  } catch (e) {
+    return emptyUnlessTransport(e, null);
   }
 }
 /** One page of posts with their payout state, computed by the contract at read time. */
@@ -142,8 +143,8 @@ export async function getRound(id: string, i: number, k: number): Promise<RoundR
   try {
     const r = parseJson<RoundRecord>(await read("get_round", [id, i, k]), {} as RoundRecord);
     return r.campaign_id ? r : null;
-  } catch {
-    return null;
+  } catch (e) {
+    return emptyUnlessTransport(e, null);
   }
 }
 export async function getSchedule(id: string): Promise<Schedule | null> {
@@ -169,8 +170,8 @@ export async function getRecentEvents(count = 10): Promise<EventRow[]> {
 export async function getCredit(address: string): Promise<bigint> {
   try {
     return BigInt((await read("get_credit", [address])) || "0");
-  } catch {
-    return BigInt(0);
+  } catch (e) {
+    return emptyUnlessTransport(e, BigInt(0));
   }
 }
 
@@ -193,8 +194,8 @@ export type NewCampaign = {
 export function budgetOf(p: Pick<NewCampaign, "payout" | "maxPosts">): bigint {
   try {
     return BigInt(p.payout || "0") * BigInt(p.maxPosts || "0");
-  } catch {
-    return BigInt(0);
+  } catch (e) {
+    return emptyUnlessTransport(e, BigInt(0));
   }
 }
 
