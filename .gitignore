@@ -6,3 +6,6 @@ __pycache__/
 *.tsbuildinfo
 key_*
 log.jsonl
+.env*
+*.session
+*token*
