@@ -15,6 +15,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="MIT" /></a>
 </p>
 
+**Demo run on chain.** `postpay-launch`: 2 GEN escrowed; one post approved and paid 1 GEN, one rejected by validators, one rejected in code, one never ruled; 1 GEN back to the sponsor. Every transaction: [deploy record](STUDIO_DEV_DEPLOY.md).
+
 ---
 
 ## The trust problem

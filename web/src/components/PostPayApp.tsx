@@ -228,6 +228,9 @@ function CampaignCard({
           {acts.submit ? "open for posts" : acts.rule ? "posts closed · ruling" : "final deadline passed"}
         </span>
       </div>
+      {c.campaign_id === "postpay-paging-21" && (
+        <p className="muted">Paging test: 21 posts, only post #20 was ruled and paid, on purpose.</p>
+      )}
       <p className="claimtext">{c.title}</p>
       <p className="hashline">
         sponsor {short(c.sponsor)} · {gen(c.payout)} GEN per approved post · {c.max_posts} posts · budget {gen(c.budget)} GEN · posts on{" "}
