@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { registryPages } from "@/lib/registry";
 import { CHAIN_ID, CONTRACT_ADDRESS, DEMO_CAMPAIGN, DEMO_ELEMENTS, EXPLORER, GITHUB, txUrl } from "@/lib/config";
 import {
   budgetOf,
@@ -390,9 +391,8 @@ export function PostPayApp() {
         setEvents(ev);
         setTotal(head.total);
         // Newest first, one page at a time: the console never reads the whole registry.
-        const start = Math.max(0, head.total - count);
-        const page = await listCampaigns(start, Math.min(count, head.total));
-        const ids = page.items.map((x) => x[0]).reverse();
+        const pages = await Promise.all(registryPages(head.total, count).map((p) => listCampaigns(p.start, p.limit)));
+        const ids = pages.flatMap((page) => page.items.map((x) => x[0])).reverse();
         const ds: Detail[] = [];
         for (const id of ids) {
           const d = await loadDetail(id, offsets.current[id] ?? 0, address);
