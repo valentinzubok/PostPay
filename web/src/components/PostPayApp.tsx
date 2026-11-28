@@ -417,6 +417,7 @@ export function PostPayApp() {
   );
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads from the chain on mount or on input
     void refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [address, shown]);
@@ -443,6 +444,7 @@ export function PostPayApp() {
   useEffect(() => {
     const id = campaignKey(cid);
     if (!id) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- loads from the chain on mount or on input
       setTaken(null);
       return;
     }
@@ -456,6 +458,7 @@ export function PostPayApp() {
 
   useEffect(() => {
     if (!address || !postCid) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- loads from the chain on mount or on input
       setMyCode("");
       return;
     }
