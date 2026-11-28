@@ -467,10 +467,16 @@ export function PostPayApp() {
       .catch(() => setMyCode(""));
   }, [address, postCid]);
 
+  // A finalization arrives minutes later: read with the list size and account of that moment.
+  const latestRefresh = useRef(refresh);
+  useEffect(() => {
+    latestRefresh.current = refresh;
+  });
+
   const onStage = (next: TxStage, hash: string) => {
     setTx(hash);
     setStage(next);
-    if (next === "finalized") void refresh();
+    if (next === "finalized") void latestRefresh.current();
   };
 
   /** Send, then decide success from chain state - never from the receipt alone. */
@@ -639,6 +645,12 @@ export function PostPayApp() {
               <strong>{outcome.title}.</strong> {outcome.detail}
             </p>
           )}
+          {busy && (
+            <p className="muted" role="status">
+              In progress: {busy}. A transaction can take a minute or more; keep this tab open.
+            </p>
+          )}
+          {!address && <p className="muted">Reading works without a wallet. Connect MetaMask to send a transaction.</p>}
           {walletError && <p className="msg" role="alert">{walletError}</p>}
           {err && <p className="msg" role="alert">{err}</p>}
           {tx && (
