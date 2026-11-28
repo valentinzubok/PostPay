@@ -159,7 +159,7 @@ fix is in the console:
   and the sender's credit **before** and after the call. A credit that grew by the deposit, or an id that existed
   before the call (also the sponsor's own), is "The campaign was NOT opened" with the credited amount.
 * Tests: [`web/src/lib/paging.test.ts`](web/src/lib/paging.test.ts) and
-  [`web/src/lib/outcome.test.ts`](web/src/lib/outcome.test.ts) (29 console tests).
+  [`web/src/lib/outcome.test.ts`](web/src/lib/outcome.test.ts) (29 console tests at commit 78e2421).
 
 **On chain, 2026-11-28.** Script [`scripts/chain/paging_and_duplicate.mjs`](scripts/chain/paging_and_duplicate.mjs),
 raw log [`docs/steward_fix_run.log`](docs/steward_fix_run.log), post texts in
