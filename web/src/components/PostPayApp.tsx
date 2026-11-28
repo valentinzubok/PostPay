@@ -149,7 +149,7 @@ function PostView({
       <p className="hashline">
         <a href={p.url}>{short(p.url, 40)}</a> · sha-256 {p.content_hash.slice(0, 12)}… · {p.total_chars} chars · claim code{" "}
         {p.claim_code} · disclosure {p.has_disclosure ? "found" : "MISSING"}{" "}
-        <button className="ghost tiny" onClick={() => setOpen(!open)}>
+        <button className="ghost tiny" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? "hide the frozen post" : "show the frozen post"}
         </button>
       </p>
