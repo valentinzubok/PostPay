@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toWei } from "@/lib/amount";
 import { registryPages } from "@/lib/registry";
 import { CHAIN_ID, CONTRACT_ADDRESS, DEMO_CAMPAIGN, DEMO_ELEMENTS, EXPLORER, GITHUB, txUrl } from "@/lib/config";
 import {
@@ -58,13 +59,6 @@ const gen = (wei: string | undefined) => {
     return "0";
   }
 };
-/** GEN typed by a person as wei, or "" when it is not a number. */
-const toWei = (text: string) => {
-  const m = /^(\d+)(?:\.(\d{1,18}))?$/.exec(text.trim());
-  if (!m) return "";
-  return (BigInt(m[1]) * BigInt(10) ** BigInt(18) + BigInt((m[2] || "").padEnd(18, "0") || "0")).toString();
-};
-
 const REASON: Record<string, string> = {
   disclosure_missing: "the disclosure token is not in the post (checked in code)",
   model_says_unjudgeable: "validators could not judge the post against the brief",
@@ -619,8 +613,15 @@ export function PostPayApp() {
                 className="ghost tiny"
                 disabled={!!busy}
                 onClick={() => {
-                  const before = credit;
-                  void run("withdraw_credit", () => withdrawCredit(acct, provider, onStage), async () => creditOutcome(before, await getCredit(acct)));
+                  let before = BigInt(0);
+                  void run(
+                    "withdraw_credit",
+                    async () => {
+                      before = await getCredit(acct);
+                      return withdrawCredit(acct, provider, onStage);
+                    },
+                    async () => creditOutcome(before, await getCredit(acct)),
+                  );
                 }}
               >
                 take it back
@@ -693,43 +694,43 @@ export function PostPayApp() {
         <section className="card">
           <h2>Open a campaign (sponsor)</h2>
           <label htmlFor="cid">Campaign id</label>
-          <input id="cid" value={cid} onChange={(e) => setCid(e.target.value)} />
+          <input id="cid" maxLength={64} value={cid} onChange={(e) => setCid(e.target.value)} />
           <label htmlFor="title">Title</label>
-          <input id="title" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input id="title" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} />
           <label htmlFor="elements">Required elements, one per line (1–5)</label>
           <textarea id="elements" rows={4} value={elements} onChange={(e) => setElements(e.target.value)} />
           <div className="grid2">
             <div>
               <label htmlFor="disc">Disclosure token</label>
-              <input id="disc" value={disclosure} onChange={(e) => setDisclosure(e.target.value)} />
+              <input id="disc" maxLength={24} value={disclosure} onChange={(e) => setDisclosure(e.target.value)} />
             </div>
             <div>
               <label htmlFor="host">Posts must be on (host)</label>
-              <input id="host" value={host} onChange={(e) => setHost(e.target.value)} />
+              <input id="host" maxLength={100} value={host} onChange={(e) => setHost(e.target.value)} />
             </div>
             <div>
               <label htmlFor="payout">Payout per approved post (GEN)</label>
-              <input id="payout" value={payoutGen} onChange={(e) => setPayoutGen(e.target.value)} />
+              <input id="payout" inputMode="decimal" value={payoutGen} onChange={(e) => setPayoutGen(e.target.value)} />
             </div>
             <div>
               <label htmlFor="max">Max posts paid (1–100)</label>
-              <input id="max" value={maxPosts} onChange={(e) => setMaxPosts(e.target.value)} />
+              <input id="max" inputMode="numeric" value={maxPosts} onChange={(e) => setMaxPosts(e.target.value)} />
             </div>
             <div>
               <label htmlFor="sw">Submission window (s)</label>
-              <input id="sw" value={subWindow} onChange={(e) => setSubWindow(e.target.value)} />
+              <input id="sw" inputMode="numeric" value={subWindow} onChange={(e) => setSubWindow(e.target.value)} />
             </div>
             <div>
               <label htmlFor="rw">Ruling window after it (s)</label>
-              <input id="rw" value={ruleWindow} onChange={(e) => setRuleWindow(e.target.value)} />
+              <input id="rw" inputMode="numeric" value={ruleWindow} onChange={(e) => setRuleWindow(e.target.value)} />
             </div>
             <div>
               <label htmlFor="rounds">Rounds per post (1 or 3)</label>
-              <input id="rounds" value={rounds} onChange={(e) => setRounds(e.target.value)} />
+              <input id="rounds" inputMode="numeric" value={rounds} onChange={(e) => setRounds(e.target.value)} />
             </div>
             <div>
               <label htmlFor="int">Interval between rounds (s)</label>
-              <input id="int" value={interval} onChange={(e) => setIntervalSeconds(e.target.value)} />
+              <input id="int" inputMode="numeric" value={interval} onChange={(e) => setIntervalSeconds(e.target.value)} />
             </div>
           </div>
           <button disabled={disabled || !cid || !title || elementList.length === 0 || !payoutWei} onClick={() => void doOpen()}>
@@ -758,7 +759,7 @@ export function PostPayApp() {
         <section className="card">
           <h2>Submit a post (creator)</h2>
           <label htmlFor="pcid">Campaign id</label>
-          <input id="pcid" value={postCid} onChange={(e) => setPostCid(e.target.value)} />
+          <input id="pcid" maxLength={64} value={postCid} onChange={(e) => setPostCid(e.target.value)} />
           <p className="hashline">
             {address ? (
               <>
@@ -770,7 +771,7 @@ export function PostPayApp() {
             )}
           </p>
           <label htmlFor="purl">Post URL (https, on the campaign&apos;s site, at most 2000 characters of text)</label>
-          <input id="purl" value={postUrl} placeholder="https://…" onChange={(e) => setPostUrl(e.target.value)} />
+          <input id="purl" maxLength={2048} value={postUrl} placeholder="https://…" onChange={(e) => setPostUrl(e.target.value)} />
           <button disabled={disabled || !postUrl || !postCid} onClick={() => void doSubmit()}>
             {busy === "submit_post" ? (
               <span className="working">
