@@ -165,7 +165,7 @@ npm run dev     # http://localhost:3031
 
 ```bash
 pip install -r requirements-dev.txt
-python3 -m pytest -q      # 131 tests (89 test functions, some parametrized)
+python3 -m pytest -q      # 134 tests (92 test functions, some parametrized)
 ```
 
 [`tests/test_postpay.py`](tests/test_postpay.py) is grouped like the risk table above; every test it names exists
