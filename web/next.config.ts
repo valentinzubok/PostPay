@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-// Static export for GitHub Pages (NEXT_BASE_PATH=/FirstFind).
+// Static export for GitHub Pages (NEXT_BASE_PATH=/PostPay).
 const basePath = process.env.NEXT_BASE_PATH || "";
 
 const nextConfig: NextConfig = {
