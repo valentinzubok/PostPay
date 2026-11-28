@@ -644,6 +644,17 @@ export function PostPayApp() {
         <Flow />
       </section>
 
+      {/* Static on purpose: readable at once, whatever the RPC limit does. Amounts are from the deploy record. */}
+      <section className="card" aria-label="Demo run">
+        <h2>Demo run, recorded on chain</h2>
+        <p>
+          <code>postpay-launch</code>: 2 GEN escrowed. 1 post approved and paid 1 GEN, 1 rejected by validators (wrong link), 1 rejected in code (no #ad), 1 never ruled; 1 GEN back to the sponsor.
+        </p>
+        <p className="muted">
+          Every transaction: <a href={`${GITHUB}/blob/main/STUDIO_DEV_DEPLOY.md`}>deploy record</a> · the same records are read live below.
+        </p>
+      </section>
+
       <section className="card" style={{ marginTop: "1rem" }}>
         <h2>Before you commit a budget or a post: what is fixed, and what you trust</h2>
         <ul className="decide">
