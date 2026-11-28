@@ -1,0 +1,1 @@
+#ad Paid post 17 of the PostPay paging check. PostPay escrows a sponsor's budget before anyone posts, and GenLayer validators check each post against the brief, so a creator who did what was asked is paid without arguing. Repo: https://github.com/valentinzubok/PostPay - claim pp-962560be06198a78

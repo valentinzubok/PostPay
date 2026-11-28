@@ -1,9 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CHAIN_ID, CONTRACT_ADDRESS, DEMO_CAMPAIGN, DEMO_ELEMENTS, EXPLORER, GITHUB, txUrl } from "@/lib/config";
 import {
-  PAGE_SIZE,
   budgetOf,
   claim,
   getBooks,
@@ -34,6 +33,7 @@ import {
 import {
   PAYOUT_WORDS,
   actionsFor,
+  campaignKey,
   claimOutcome,
   creditOutcome,
   fmtGen,
@@ -43,6 +43,7 @@ import {
   submitOutcome,
   type Outcome,
 } from "@/lib/outcome";
+import { POSTS_PER_PAGE, clampOffset, pageLabel, pageOffsetFor, pageOffsets, parsePostIndex, postActions } from "@/lib/paging";
 import { fundWithTestGen, getNativeBalance, type TxStage } from "@/lib/genlayer";
 import { useWallet } from "./WalletProvider";
 
@@ -79,6 +80,10 @@ type Detail = {
   rows: PostRow[];
   posts: Post[];
   rounds: Record<number, RoundRecord[]>;
+  /** Offset of the page of posts shown (list_posts offset). */
+  offset: number;
+  /** Index of the connected account's post in this campaign, or -1. */
+  myIndex: number;
 };
 
 function Flow() {
@@ -128,7 +133,7 @@ function PostView({
   onClaim: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const mine = !!me && p.creator.toLowerCase() === me.toLowerCase();
+  const acts = postActions({ creator: p.creator, verdict: p.verdict, me, payoutState: row?.payout_state, canRule });
   const nextAt = p.rounds > 0 ? p.last_round_at + d.campaign.round_interval : 0;
   const ready = !!d.schedule && d.schedule.now >= nextAt;
   return (
@@ -176,12 +181,12 @@ function PostView({
           ))}
         </ul>
       )}
-      {!p.verdict && canRule && (
+      {acts.rule && (
         <button className="ghost tiny" disabled={disabled || !ready} onClick={onRule}>
           {ready ? "run a ruling round" : `next round from ${utc(nextAt)}`}
         </button>
       )}
-      {mine && row?.payout_state === "claimable" && (
+      {acts.claim && (
         <button className="tiny" style={{ marginLeft: "0.5rem" }} disabled={disabled} onClick={onClaim}>
           claim {gen(d.campaign.payout)} GEN
         </button>
@@ -198,10 +203,14 @@ function CampaignCard({
   onRule,
   onClaim,
   onRefund,
+  onPage,
+  loading,
 }: {
   d: Detail;
   me: string | null;
   disabled: boolean;
+  loading: boolean;
+  onPage: (offset: number) => void;
   onPick: () => void;
   onRule: (i: number) => void;
   onClaim: (i: number) => void;
@@ -212,6 +221,10 @@ function CampaignCard({
   const acts = s ? actionsFor(s) : { submit: false, rule: false, refund: false };
   const sponsor = !!me && c.sponsor.toLowerCase() === me.toLowerCase();
   const rowOf = (i: number) => d.rows.find((r) => r.index === i);
+  const [jump, setJump] = useState("");
+  const total = c.post_count;
+  const pages = pageOffsets(total);
+  const jumpTo = parsePostIndex(jump, total);
   return (
     <article className="card" style={{ marginTop: "1rem" }}>
       <div className="head">
@@ -251,6 +264,47 @@ function CampaignCard({
           </button>
         )}
       </p>
+      {total > 0 && (
+        <div className="hashline pager">
+          <span>{pageLabel(d.offset, total)}</span>{" "}
+          {pages.length > 1 && (
+            <>
+              <button className="ghost tiny" disabled={loading || d.offset === 0} onClick={() => onPage(d.offset - POSTS_PER_PAGE)}>
+                ← previous {POSTS_PER_PAGE}
+              </button>{" "}
+              {pages.map((o) => (
+                <button key={o} className="ghost tiny" style={{ marginRight: "0.3rem" }} disabled={loading || o === d.offset} aria-current={o === d.offset ? "page" : undefined} onClick={() => onPage(o)}>
+                  {o}–{Math.min(total, o + POSTS_PER_PAGE) - 1}
+                </button>
+              ))}{" "}
+              <button className="ghost tiny" disabled={loading || d.offset + POSTS_PER_PAGE >= total} onClick={() => onPage(d.offset + POSTS_PER_PAGE)}>
+                next {POSTS_PER_PAGE} →
+              </button>{" "}
+            </>
+          )}
+          <label htmlFor={`jump-${c.campaign_id}`} style={{ display: "inline", margin: "0 0.3rem" }}>
+            post #
+          </label>
+          <input
+            id={`jump-${c.campaign_id}`}
+            value={jump}
+            inputMode="numeric"
+            style={{ width: "4.5rem", display: "inline-block" }}
+            onChange={(e) => setJump(e.target.value)}
+          />{" "}
+          <button className="ghost tiny" disabled={loading || jumpTo < 0} onClick={() => onPage(pageOffsetFor(jumpTo))}>
+            show
+          </button>
+          {d.myIndex >= 0 && (
+            <>
+              {" "}
+              <button className="ghost tiny" disabled={loading || pageOffsetFor(d.myIndex) === d.offset} onClick={() => onPage(pageOffsetFor(d.myIndex))}>
+                my post (#{d.myIndex})
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {d.posts.length > 0 && (
         <ul className="timeline">
           {d.posts.map((p) => (
@@ -269,21 +323,27 @@ function CampaignCard({
           ))}
         </ul>
       )}
-      {c.post_count > d.posts.length && <p className="muted">{c.post_count - d.posts.length} more posts not shown (paged).</p>}
     </article>
   );
 }
 
-async function loadDetail(id: string): Promise<Detail | null> {
+/** One campaign with ONE page of its posts, starting at `offset` (any page, not only the first). */
+async function loadDetail(id: string, offset = 0, me: string | null = null): Promise<Detail | null> {
   const campaign = await getCampaign(id);
   if (!campaign) return null;
-  const [brief, schedule, page] = await Promise.all([getBrief(id), getSchedule(id), listPosts(id, 0, PAGE_SIZE)]);
+  const start = clampOffset(offset, campaign.post_count);
+  const [brief, schedule, page, myIndex] = await Promise.all([
+    getBrief(id),
+    getSchedule(id),
+    listPosts(id, start, POSTS_PER_PAGE),
+    me ? getPostOf(id, me).catch(() => -1) : Promise.resolve(-1),
+  ]);
   const posts = (await Promise.all(page.items.map((r) => getPost(id, r.index)))).filter(Boolean) as Post[];
   const rounds: Record<number, RoundRecord[]> = {};
   for (const p of posts) {
     rounds[p.index] = (await Promise.all(Array.from({ length: p.rounds }, (_, k) => getRound(id, p.index, k + 1)))).filter(Boolean) as RoundRecord[];
   }
-  return { campaign, brief, schedule, rows: page.items, posts, rounds };
+  return { campaign, brief, schedule, rows: page.items, posts, rounds, offset: start, myIndex };
 }
 
 export function PostPayApp() {
@@ -313,6 +373,9 @@ export function PostPayApp() {
   const [ruleWindow, setRuleWindow] = useState("3600");
   const [rounds, setRounds] = useState("1");
   const [interval, setIntervalSeconds] = useState("120");
+  const [taken, setTaken] = useState<Campaign | null>(null);
+  /** Which page of posts each campaign card shows; kept across refreshes. */
+  const offsets = useRef<Record<string, number>>({});
 
   const [postCid, setPostCid] = useState(DEMO_CAMPAIGN);
   const [postUrl, setPostUrl] = useState("");
@@ -332,7 +395,7 @@ export function PostPayApp() {
         const ids = page.items.map((x) => x[0]).reverse();
         const ds: Detail[] = [];
         for (const id of ids) {
-          const d = await loadDetail(id);
+          const d = await loadDetail(id, offsets.current[id] ?? 0, address);
           if (d) ds.push(d);
         }
         setDetails(ds);
@@ -353,6 +416,38 @@ export function PostPayApp() {
     void refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [address, shown]);
+
+  /** Show another page of one campaign's posts without re-reading every campaign. */
+  const showPosts = async (id: string, offset: number) => {
+    offsets.current[id] = Math.max(0, offset);
+    setLoading(true);
+    try {
+      const d = await loadDetail(id, offsets.current[id], address);
+      if (d) {
+        offsets.current[id] = d.offset;
+        setDetails((prev) => prev.map((x) => (x.campaign.campaign_id === id ? d : x)));
+      }
+    } catch (e) {
+      setErr(`Error: ${e instanceof Error ? e.message : "read failed"}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Warn before a funded call that the id is already taken (the contract would refuse it).
+  useEffect(() => {
+    const id = campaignKey(cid);
+    if (!id) {
+      setTaken(null);
+      return;
+    }
+    const t = setTimeout(() => {
+      getCampaign(id)
+        .then(setTaken)
+        .catch(() => setTaken(null));
+    }, 600);
+    return () => clearTimeout(t);
+  }, [cid]);
 
   useEffect(() => {
     if (!address || !postCid) {
@@ -401,18 +496,20 @@ export function PostPayApp() {
     .filter(Boolean);
   const budget = payoutWei ? budgetOf({ payout: payoutWei, maxPosts }) : BigInt(0);
 
-  const doOpen = () => {
-    const before = credit;
+  const doOpen = async () => {
+    const id = campaignKey(cid);
+    // Snapshot BEFORE the call: an id that already exists (even our own) cannot be "opened".
+    const [campaignBefore, creditBefore] = await Promise.all([getCampaign(id), getCredit(acct)]);
     void run(
       "open_campaign",
       () =>
         openCampaign(
           acct,
           provider,
-          { id: cid, title, elements: elementList, disclosure, host, payout: payoutWei, maxPosts, submissionWindow: subWindow, rulingWindow: ruleWindow, rounds, interval },
+          { id, title, elements: elementList, disclosure, host, payout: payoutWei, maxPosts, submissionWindow: subWindow, rulingWindow: ruleWindow, rounds, interval },
           onStage,
         ),
-      async () => openOutcome(await getCampaign(cid), acct, before, await getCredit(acct), budget),
+      async () => openOutcome(campaignBefore, await getCampaign(id), acct, creditBefore, await getCredit(acct), budget),
     );
   };
 
@@ -612,7 +709,7 @@ export function PostPayApp() {
               <input id="int" value={interval} onChange={(e) => setIntervalSeconds(e.target.value)} />
             </div>
           </div>
-          <button disabled={disabled || !cid || !title || elementList.length === 0 || !payoutWei} onClick={doOpen}>
+          <button disabled={disabled || !cid || !title || elementList.length === 0 || !payoutWei} onClick={() => void doOpen()}>
             {busy === "open_campaign" ? (
               <span className="working">
                 <span className="spinner" /> opening…
@@ -621,7 +718,18 @@ export function PostPayApp() {
               `escrow ${gen(budget.toString())} GEN (payout × max posts)`
             )}
           </button>
-          <p className="muted">A campaign the contract refuses is shown as NOT opened, with your credit and a button to take it back.</p>
+          {taken && (
+            <p className="msg">
+              The id <b>{taken.campaign_id}</b> is already taken
+              {!address ? "" : taken.sponsor.toLowerCase() === address.toLowerCase() ? " by a campaign of yours" : " by another account"} (opened{" "}
+              {utc(taken.created_at)}). Sending will NOT open a campaign: the contract refuses it and credits the deposit to you.
+            </p>
+          )}
+          <p className="muted">
+            A campaign the contract refuses, including an id that already exists (yours too), is shown as NOT opened, with
+            the credited deposit and a button to take it back. The console compares the campaign and your credit before
+            and after the call; it never reads success from the receipt.
+          </p>
         </section>
 
         <section className="card">
@@ -676,6 +784,8 @@ export function PostPayApp() {
             onRule={(i) => doRule(d, i)}
             onClaim={(i) => doClaim(d, i)}
             onRefund={() => doRefund(d)}
+            onPage={(o) => void showPosts(d.campaign.campaign_id, o)}
+            loading={loading}
           />
         ))}
         {shown < total && (

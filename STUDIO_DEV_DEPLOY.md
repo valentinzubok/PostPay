@@ -142,4 +142,74 @@ Every round is readable with `get_round("postpay-launch", i, k)`, with the post 
 * The refusal reason of the wrong-value campaign is in the call's return value, which the script did not log; the
   credit (1.5 GEN) is read from chain and withdrawn in the last transaction. The reason is covered by
   `test_the_value_must_equal_payout_times_max_posts`.
-* Registry size and paging: unit tests (130 campaigns, 70 posts in one campaign), not hundreds of transactions.
+* Registry size and paging: unit tests (130 campaigns, 70 posts in one campaign), not hundreds of transactions. A
+  campaign with 21 posts is on chain since the steward fix (below).
+
+## Steward fix: posts beyond 19 and duplicate open
+
+A steward found two console issues: posts after index 19 could not be inspected, ruled or claimed from the console
+(it read only the first `list_posts` page of 20), and a funded `open_campaign` retry of an existing campaign id by
+the same sponsor was shown as "Campaign opened" (the console only checked that a campaign of this sponsor existed
+after the call). The contract was already correct and is **not** redeployed: same address, same source hash. The
+fix is in the console:
+
+* [`web/src/lib/paging.ts`](web/src/lib/paging.ts): every page of posts is reachable (previous / next, a button per
+  page, "post #" jump, "my post (#n)"); ruling and claim buttons follow one rule (`postActions`) on every page.
+* [`web/src/lib/outcome.ts`](web/src/lib/outcome.ts) `openOutcome(before, after, …)`: the console reads the campaign
+  and the sender's credit **before** and after the call. A credit that grew by the deposit, or an id that existed
+  before the call (also the sponsor's own), is "The campaign was NOT opened" with the credited amount.
+* Tests: [`web/src/lib/paging.test.ts`](web/src/lib/paging.test.ts) and
+  [`web/src/lib/outcome.test.ts`](web/src/lib/outcome.test.ts) (29 console tests).
+
+**On chain, 2026-11-28.** Script [`scripts/chain/paging_and_duplicate.mjs`](scripts/chain/paging_and_duplicate.mjs),
+raw log [`docs/steward_fix_run.log`](docs/steward_fix_run.log), post texts in
+[`fixtures/posts/paging/`](fixtures/posts/paging/) (served by `httpbin.org/base64/…` like the first demo). 21
+throwaway creators `c0`…`c20` each submitted one post; the stranger (`0x531C99C9…4EED`) ran the round; the sponsor is
+`0xD232DBDb1Fb643438B82AC137dcc81925A26a41c`; the creator of post 20 is `0x0498Af04470466B10876c0168f0D294192dAC38b`.
+Submission deadline `1795854232`, final deadline `1795854832`.
+
+| # | Call | Sender | Result | What happened | Tx |
+|---|---|---|---|---|---|
+| 1 | `open_campaign(…) value 2 GEN` | sponsor `0xD232DB…` | SUCCESS | opens `postpay-paging-21` (payout 1 GEN, max 2 paid posts, 1 round per post) → `{"opened": true}` | [`0xe0714330…3a2101`](https://explorer-studio-dev.genlayer.com/tx/0xe07143306a2d80783da679d6dc25b29cb313c8e4a811c6ab86ac7b50e13a2101) |
+| 2 | `submit_post(postpay-paging-21, …)` | c0 `0xC427E8…` | SUCCESS | post 0 (creator `c0`) | [`0x671b81c6…3974c1`](https://explorer-studio-dev.genlayer.com/tx/0x671b81c64d48c6aba2cd81fd4692fac528c6eabce7b300504d3b9995363974c1) |
+| 3 | `submit_post(postpay-paging-21, …)` | c1 `0x014CfA…` | SUCCESS | post 1 (creator `c1`) | [`0x760f05fe…765e1f`](https://explorer-studio-dev.genlayer.com/tx/0x760f05fe09a8afc1a7ebff7e990fef6df6205463c563cb544f30d67f26765e1f) |
+| 4 | `submit_post(postpay-paging-21, …)` | c2 `0x3eE3f9…` | SUCCESS | post 2 (creator `c2`) | [`0xecb41cb6…03695a`](https://explorer-studio-dev.genlayer.com/tx/0xecb41cb6cf45f4803877a0cd129b0098beeafddd480981e4fa3efe57a403695a) |
+| 5 | `submit_post(postpay-paging-21, …)` | c3 `0xCC7ec1…` | SUCCESS | post 3 (creator `c3`) | [`0x6c5d333e…b28603`](https://explorer-studio-dev.genlayer.com/tx/0x6c5d333ef46772518c2aaf1cb0d081ca71b377cf9da13af10f5e8088c4b28603) |
+| 6 | `submit_post(postpay-paging-21, …)` | c4 `0x3a02C6…` | SUCCESS | post 4 (creator `c4`) | [`0x6152be54…307417`](https://explorer-studio-dev.genlayer.com/tx/0x6152be544d7b44c62760b04391a0fd83e1baf96574b5350e14de004fce307417) |
+| 7 | `submit_post(postpay-paging-21, …)` | c5 `0x2798f2…` | SUCCESS | post 5 (creator `c5`) | [`0xb6bde054…116de1`](https://explorer-studio-dev.genlayer.com/tx/0xb6bde05458d7077c698bf1851976285de024b4ce87e819271952664f90116de1) |
+| 8 | `submit_post(postpay-paging-21, …)` | c6 `0x17Cb51…` | SUCCESS | post 6 (creator `c6`) | [`0x40983afe…5d04a2`](https://explorer-studio-dev.genlayer.com/tx/0x40983afe28e3c02e65414fabea6b2a4ddedb30a93417a684ce1724da065d04a2) |
+| 9 | `submit_post(postpay-paging-21, …)` | c7 `0xbD60D8…` | SUCCESS | post 7 (creator `c7`) | [`0x61137a28…ef3e25`](https://explorer-studio-dev.genlayer.com/tx/0x61137a2852035fd50fb86560a4b711dccf93810c066adbb83b8286ff83ef3e25) |
+| 10 | `submit_post(postpay-paging-21, …)` | c8 `0xb448B4…` | SUCCESS | post 8 (creator `c8`) | [`0xe6c9ceaf…d1907e`](https://explorer-studio-dev.genlayer.com/tx/0xe6c9ceaf0126bcbbe336f9d91df535bf6ae3921eb270574c0d81cadcecd1907e) |
+| 11 | `submit_post(postpay-paging-21, …)` | c9 `0xc22ef4…` | SUCCESS | post 9 (creator `c9`) | [`0x8037fd5d…538941`](https://explorer-studio-dev.genlayer.com/tx/0x8037fd5d3f41a3240b90cd963238ab2eafa7f545270660d56860ec54a0538941) |
+| 12 | `submit_post(postpay-paging-21, …)` | c10 `0xd3cDb5…` | SUCCESS | post 10 (creator `c10`) | [`0x720630ab…06ed12`](https://explorer-studio-dev.genlayer.com/tx/0x720630ab6185799c4ba15f302929116dc54dcea3dc1a68e7ad4abdaad506ed12) |
+| 13 | `submit_post(postpay-paging-21, …)` | c11 `0xa8210c…` | SUCCESS | post 11 (creator `c11`) | [`0x67daba49…d70856`](https://explorer-studio-dev.genlayer.com/tx/0x67daba490d816f55c94836a09fb738c44863bddfb82a5b7e68aa100d0bd70856) |
+| 14 | `submit_post(postpay-paging-21, …)` | c12 `0x4Dd783…` | SUCCESS | post 12 (creator `c12`) | [`0x24a72d33…4a7ec0`](https://explorer-studio-dev.genlayer.com/tx/0x24a72d33df529f2ec70975f9daf125824dd4ee50c68c59851aae60400b4a7ec0) |
+| 15 | `submit_post(postpay-paging-21, …)` | c13 `0xc9Da92…` | SUCCESS | post 13 (creator `c13`) | [`0xfe16b866…121fae`](https://explorer-studio-dev.genlayer.com/tx/0xfe16b86651e5640a8abd8cbd5e0e6e4cd60cf4fff210e65a2c2ca37d01121fae) |
+| 16 | `submit_post(postpay-paging-21, …)` | c14 `0xE24263…` | SUCCESS | post 14 (creator `c14`) | [`0xab8d4e39…771e7f`](https://explorer-studio-dev.genlayer.com/tx/0xab8d4e39edf5bc0c23f6b85088d7b55b9b0d1c09c6c964a231703e9f7a771e7f) |
+| 17 | `submit_post(postpay-paging-21, …)` | c15 `0x4d1A9e…` | SUCCESS | post 15 (creator `c15`) | [`0x88cca627…b77069`](https://explorer-studio-dev.genlayer.com/tx/0x88cca6270c8bd7261281406f0f910f6b3aaa11e9f87f5cacc8985f8a55b77069) |
+| 18 | `submit_post(postpay-paging-21, …)` | c16 `0xB433dA…` | SUCCESS | post 16 (creator `c16`) | [`0x7388d73f…f0825c`](https://explorer-studio-dev.genlayer.com/tx/0x7388d73f369088e8d3b54dd2124d852323cb1a11018fabdb37d77e5f8cf0825c) |
+| 19 | `submit_post(postpay-paging-21, …)` | c17 `0xDbCEDb…` | SUCCESS | post 17 (creator `c17`) | [`0x0d2bc82e…f2ba6e`](https://explorer-studio-dev.genlayer.com/tx/0x0d2bc82e7e1a63418927ae31f21c5479c9caf3e0cdcfb9aa099a63b9aff2ba6e) |
+| 20 | `submit_post(postpay-paging-21, …)` | c18 `0x9fB3ac…` | SUCCESS | post 18 (creator `c18`) | [`0xdaf0d29f…878803`](https://explorer-studio-dev.genlayer.com/tx/0xdaf0d29f00778fd847d7ea7f2ec00b425c609d53cc346a78746513ad1d878803) |
+| 21 | `submit_post(postpay-paging-21, …)` | c19 `0x441213…` | SUCCESS | post 19 (creator `c19`) | [`0x2abc5910…bf0a3c`](https://explorer-studio-dev.genlayer.com/tx/0x2abc5910fe983e69939829ca128362ffd24b210c61941589bfb19ec2a7bf0a3c) |
+| 22 | `submit_post(postpay-paging-21, …)` | c20 `0x0498Af…` | SUCCESS | post 20 (creator `c20`) | [`0xff06d816…879be7`](https://explorer-studio-dev.genlayer.com/tx/0xff06d816f5608d31185d646976a51064c3d4dff0f6f6664c2ff2e37114879be7) |
+| 23 | `rule_post(postpay-paging-21, 20)` | stranger `0x531C99…` | SUCCESS | ruling round for post 20 → finding `judged`, elements [present, present, present], `final_approved` | [`0x528c49a8…f0eb0d`](https://explorer-studio-dev.genlayer.com/tx/0x528c49a8298e45a85e2d4dc28196637445667d0d0c9a660ed8eb80f0fdf0eb0d) |
+| 24 | `open_campaign(…) value 2 GEN` | sponsor `0xD232DB…` | SUCCESS | retries `open_campaign("postpay-paging-21", …)` with 2 GEN attached → returns `{"credited":"2000000000000000000","opened":false,"reason":"campaign_id already exists"}`; the campaign is unchanged (same `created_at`), the sponsor's credit went 0 → 2 GEN | [`0xc95a37f0…cef4d7`](https://explorer-studio-dev.genlayer.com/tx/0xc95a37f04f7298b04ee59ce28598512a16a0a48b454fb472db03551aafcef4d7) |
+| 25 | `claim(postpay-paging-21, 20)` | c20 `0x0498Af…` | SUCCESS | the creator of post 20 claims after the final deadline (`payout_state` `claimable` → `paid`) | [`0x682a9d97…ccbf9a`](https://explorer-studio-dev.genlayer.com/tx/0x682a9d9726ed32df190c59701ac8f6000ace9f26f48fc59d03d8492a30ccbf9a) |
+| 26 | `refund_unspent(postpay-paging-21)` | sponsor `0xD232DB…` | SUCCESS | the sponsor takes back the 1 unused slot (1 GEN) | [`0xa81aa7a0…24cfd8`](https://explorer-studio-dev.genlayer.com/tx/0xa81aa7a032805753d3c1d70c70449dad0d9fb0ddacbbc3cf0150ab04f324cfd8) |
+| 27 | `withdraw_credit()` | sponsor `0xD232DB…` | SUCCESS | the sponsor withdraws the 2 GEN credited by tx 24 | [`0x271918d1…405afa`](https://explorer-studio-dev.genlayer.com/tx/0x271918d1dfaa856d7a1fdfe09fea5c0f1879f7529c5032187064599f9e405afa) |
+
+What the reads after each step showed (copied from the log):
+
+* After the submissions: `get_schedule.posts` = 21; `list_posts(id, 0, 20)` returned 20 items (posts 0–19),
+  `list_posts(id, 20, 20)` returned post 20. The console shows "posts 0–19 of 21", and "next 20 →" shows
+  "posts 20–20 of 21" with post 20, its frozen text and its round (checked in a browser against the local build).
+* After tx 23: post 20 `approved`, `payout_state` `waiting_for_earlier` (posts 0–19 were left unruled on purpose).
+  After the final deadline unruled posts count as not approved, so post 20 became `claimable` and its creator
+  claimed 1 GEN (tx 25) → `paid`.
+* Tx 24 (the duplicate open) is a **successful** transaction that did not open anything. The console's own
+  `openOutcome`, run by the script on the before/after reads, returned `verdict: "refused"`, title "The campaign was
+  NOT opened", detail "A campaign with this id already exists and is yours; the contract did not open a new one. Your
+  deposit of 2 GEN was credited to you, not escrowed.", `credit: "2000000000000000000"`.
+* End state: `get_campaign("postpay-paging-21")` `post_count 21`, `approved_count 1`, `paid_count 1`,
+  `refund_done true`, `refunded 1000000000000000000`; sponsor credit `0`; `get_balance` →
+  `{"balance":"0","credits":"0","held":"0"}`.

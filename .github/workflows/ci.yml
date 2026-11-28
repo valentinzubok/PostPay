@@ -42,7 +42,7 @@ jobs:
       - run: npm ci
       - name: Typecheck
         run: npx tsc --noEmit
-      - name: Outcome tests (a refused payment is never shown as success)
+      - name: Console tests (a refused payment is never shown as success; every post page is reachable)
         run: npm test
       - name: Static build
         run: npm run build

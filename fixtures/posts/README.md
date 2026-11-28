@@ -13,3 +13,8 @@ because this repository was not public at the time of the run. Decode any URL be
 | [`sponsor.md`](sponsor.md) | refused: the sponsor cannot submit | 123 | `https://httpbin.org/base64/I2FkIE91ciBvd24gcG9zdCBhYm91dCBQb3N0UGF5LCBwYWlkIGZvciBieSBvdXJzZWx2ZXMuIGh0dHBzOi8vZ2l0aHViLmNvbS92YWxlbnRpbnp1Ym9rL1Bvc3RQYXkgLSBjbGFpbSBwcC02NDQ4NmRlZWEzZTE0ODRi` |
 | [`nocode.md`](nocode.md) | refused: the page does not contain the submitter's claim code | 140 | `https://httpbin.org/base64/I2FkIERhdmUncyBzZWNvbmQgdGFrZSBvbiBQb3N0UGF5LCBhIHBheS1wZXItcG9zdCBlc2Nyb3cganVkZ2VkIGJ5IHZhbGlkYXRvcnMuIGh0dHBzOi8vZ2l0aHViLmNvbS92YWxlbnRpbnp1Ym9rL1Bvc3RQYXkgKG5vIGNsYWltIGNvZGUgaGVyZSk=` |
 | [`alice2.md`](alice2.md) | refused: one post per address | 103 | `https://httpbin.org/base64/I2FkIEFub3RoZXIgUG9zdFBheSBwb3N0IGJ5IEFsaWNlLiBodHRwczovL2dpdGh1Yi5jb20vdmFsZW50aW56dWJvay9Qb3N0UGF5IC0gY2xhaW0gcHAtZjlkN2QzNGMyYTNlNTRiMA==` |
+
+`paging/` holds the 21 post texts of the steward-fix run (campaign `postpay-paging-21`, section "Steward fix: posts
+beyond 19 and duplicate open" in `STUDIO_DEV_DEPLOY.md`): `paging-NN.md` is post NN. Each was served at
+`https://httpbin.org/base64/<the file text without its final newline, url-safe base64>`; `get_post` returns the URL
+and the frozen text.

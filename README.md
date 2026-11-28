@@ -102,7 +102,7 @@ list_campaigns(offset, limit) / get_events(offset, limit)          paged, no glo
 | Network | GenLayer Studio Dev / Studio Next — chain `61997` |
 | Contract | [`0x037A89580b51b058F1B9163f1a8818dDd1e01363`](https://explorer-studio-dev.genlayer.com/address/0x037A89580b51b058F1B9163f1a8818dDd1e01363) — CI checks the deployed code equals [`contracts/PostPay.py`](contracts/PostPay.py) (sha-256 `cdc875a74cca1f5222c5f737e09215331df0d1d3d3f58f7c237953a5c31a93f0`) |
 | Runner | `py-genlayer:kzybg95x1gn21dw72m7hyg0maaap04n4nx55j9yt6fkdqxtz6bz0` (GenVM v0.4, current on the official runners page) |
-| Deploy record | [`STUDIO_DEV_DEPLOY.md`](STUDIO_DEV_DEPLOY.md) — the demo campaign `postpay-launch`: 27 transactions, 13 of them refused calls (sponsor submitting, duplicate URL, missing claim code, off-site post, second post, round before the interval, claim by a non-creator, claim of a rejected post, refund before and submission/ruling after the deadlines). One post approved and paid, one rejected by validators (wrong link), one rejected in code (no `#ad`), one never ruled; the unspent 1 GEN returned to the sponsor; contract balance 0. Raw log: [`docs/demo_run.log`](docs/demo_run.log) |
+| Deploy record | [`STUDIO_DEV_DEPLOY.md`](STUDIO_DEV_DEPLOY.md) — the demo campaign `postpay-launch`: 27 transactions, 13 of them refused calls (sponsor submitting, duplicate URL, missing claim code, off-site post, second post, round before the interval, claim by a non-creator, claim of a rejected post, refund before and submission/ruling after the deadlines). One post approved and paid, one rejected by validators (wrong link), one rejected in code (no `#ad`), one never ruled; the unspent 1 GEN returned to the sponsor; contract balance 0. Raw log: [`docs/demo_run.log`](docs/demo_run.log). Steward fix run: a 21-post campaign whose post 20 was ruled and claimed by its creator, and a funded duplicate `open_campaign` reported as NOT opened with the 2 GEN credit (section "Steward fix: posts beyond 19 and duplicate open", log [`docs/steward_fix_run.log`](docs/steward_fix_run.log)) |
 
 ## Demo posts
 
@@ -123,12 +123,23 @@ push. Every refusal raises `gl.vm.UserError`; every method takes `self`; helpers
 shows the trust card (what is fixed, what you still trust), the brief element by element, the deadlines and the
 payout state of every post. Each post shows its frozen text, its claim code, whether the disclosure was found and
 every ruling round with the per-element answers. A creator sees their claim code before posting. Success is decided
-by reading the contract **after** the call ([`outcome.ts`](web/src/lib/outcome.ts)): a refused campaign is shown as
-"NOT opened" with the credit and a button to take it back; a round that left no record is "no round recorded".
+by reading the contract **before and after** the call ([`outcome.ts`](web/src/lib/outcome.ts)): a refused campaign is
+shown as "NOT opened" with the credited deposit and a button to take it back; a round that left no record is "no round
+recorded".
+
+* **Every post is reachable.** `list_posts` returns one page; the console pages through all of them
+  ([`paging.ts`](web/src/lib/paging.ts)): previous / next, one button per page (`0–19`, `20–39`, …), "post #" to jump
+  to any index and "my post (#n)" for the connected creator. Ruling and claim buttons follow the same rule on every
+  page, so the creator of post 20 (or 120) can run its round and claim it like post 0.
+* **A duplicate id is never "opened".** Before `open_campaign` the console reads the campaign under that id and your
+  credit; after it, it reads both again. A credit that grew by the deposit, or an id that already existed before the
+  call (also when it is your own campaign), is reported as **NOT opened** with the credited amount; only an id that
+  was free before and holds your campaign after is "Campaign opened". The form warns while you type an id that is
+  already taken.
 
 ```bash
 cd web && npm install
-npm test        # 19 tests
+npm test        # 29 tests (outcome + paging)
 npm run dev     # http://localhost:3031
 ```
 

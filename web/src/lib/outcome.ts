@@ -30,33 +30,63 @@ const WAIT: Outcome = {
   detail: "The transaction is accepted but its effect is not visible yet. Refresh after finalization.",
 };
 
-export type CampaignSeen = { sponsor: string; budget: string } | null;
+export type CampaignSeen = { sponsor: string; budget: string; created_at?: number } | null;
 
-/** After open_campaign: did a campaign with this id appear, escrowed by this account? */
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** The id open_campaign will use: the contract strips surrounding whitespace. */
+export const campaignKey = (id: string) => id.trim();
+
+/**
+ * After open_campaign. `before` is the campaign under this id read BEFORE the call, `after`
+ * the one read after it. A campaign that is there afterwards is not proof that this call
+ * opened it: the id may already have been taken (also by the same sponsor), in which case the
+ * contract refuses, returns {"opened": false}, and books the whole value as a credit. So:
+ *
+ * 1. the credit grew by what was sent        -> NOT opened, show the credit
+ * 2. the id already existed before the call  -> NOT opened (never a success)
+ * 3. the id is new and now has our campaign  -> opened
+ */
 export function openOutcome(
-  campaign: CampaignSeen,
+  before: CampaignSeen,
+  after: CampaignSeen,
   me: string,
   creditBefore: bigint,
   creditAfter: bigint,
   sent: bigint,
 ): Outcome {
-  if (campaign && campaign.sponsor.toLowerCase() === me.toLowerCase()) {
-    return {
-      verdict: "done",
-      title: "Campaign opened",
-      detail: `${fmtGen(BigInt(campaign.budget))} GEN is escrowed under the brief you wrote. It can only go to approved posts or back to you after the final deadline.`,
-    };
-  }
-  if (sent > BigInt(0) && creditAfter - creditBefore >= sent) {
+  const gained = creditAfter - creditBefore;
+  const existed = !!before;
+  const mineBefore = !!before && same(before.sponsor, me);
+  const why = !existed
+    ? "The contract refused it"
+    : mineBefore
+      ? "A campaign with this id already exists and is yours; the contract did not open a new one"
+      : "A campaign with this id already belongs to another account; the contract did not open it";
+  if (sent > BigInt(0) && gained >= sent) {
     return {
       verdict: "refused",
       title: "The campaign was NOT opened",
-      detail: `The contract refused it and kept your ${fmtGen(sent)} GEN as a credit. Take it back with "take it back".`,
-      credit: (creditAfter - creditBefore).toString(),
+      detail: `${why}. Your deposit of ${fmtGen(gained)} GEN was credited to you, not escrowed. Take it back with "take it back".`,
+      credit: gained.toString(),
     };
   }
-  if (campaign) {
-    return { verdict: "refused", title: "The campaign was NOT opened", detail: "A campaign with this id already belongs to another account." };
+  if (existed) {
+    return {
+      verdict: "refused",
+      title: "The campaign was NOT opened",
+      detail: `${why}. ${sent > BigInt(0) ? `The ${fmtGen(sent)} GEN you sent is booked as a credit; it shows here once the chain reflects it.` : ""}`.trim(),
+    };
+  }
+  if (after && same(after.sponsor, me)) {
+    return {
+      verdict: "done",
+      title: "Campaign opened",
+      detail: `${fmtGen(BigInt(after.budget))} GEN is escrowed under the brief you wrote. It can only go to approved posts or back to you after the final deadline.`,
+    };
+  }
+  if (after) {
+    return { verdict: "refused", title: "The campaign was NOT opened", detail: "A campaign with this id was opened by another account first." };
   }
   return WAIT;
 }

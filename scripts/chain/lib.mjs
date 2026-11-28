@@ -22,7 +22,7 @@ export async function retry(f, tries = 25) {
   for (let i = 0; ; i++) {
     try { return await f(); } catch (e) {
       const m = String(e?.message || e);
-      if (i >= tries || !/busy|fetch failed|ECONNRESET|429|timeout|socket/i.test(m)) throw e;
+      if (i >= tries || !/busy|fetch failed|ECONNRESET|429|timeout|socket|rate limit/i.test(m)) throw e;
       await sleep(3000 + 1000 * i);
     }
   }
