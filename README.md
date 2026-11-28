@@ -159,7 +159,7 @@ recorded".
 
 ```bash
 cd web && npm install
-npm test        # 43 tests
+npm test        # 45 tests
 npm run dev     # http://localhost:3031
 ```
 

@@ -1,3 +1,4 @@
+import { once } from "./once";
 import { emptyUnlessTransport } from "./readError";
 import { CONTRACT_ADDRESS } from "./config";
 import { type Address, type TxStage, parseJson, readContract, writeAndWait } from "./genlayer";
@@ -140,12 +141,14 @@ export async function listPosts(id: string, offset: number, limit = PAGE_SIZE): 
   return parseJson(await read("list_posts", [id, offset, limit]), { total: 0, offset, items: [] });
 }
 export async function getRound(id: string, i: number, k: number): Promise<RoundRecord | null> {
-  try {
-    const r = parseJson<RoundRecord>(await read("get_round", [id, i, k]), {} as RoundRecord);
-    return r.campaign_id ? r : null;
-  } catch (e) {
-    return emptyUnlessTransport(e, null);
-  }
+  return once(["round", id, i, k].join("#"), async () => {
+    try {
+      const r = parseJson<RoundRecord>(await read("get_round", [id, i, k]), {} as RoundRecord);
+      return r.campaign_id ? r : null;
+    } catch (e) {
+      return emptyUnlessTransport(e, null);
+    }
+  });
 }
 export async function getSchedule(id: string): Promise<Schedule | null> {
   const s = parseJson<Schedule>(await read("get_schedule", [id]), {} as Schedule);
