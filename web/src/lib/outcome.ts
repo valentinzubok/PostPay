@@ -126,7 +126,12 @@ export function roundOutcome(roundsBefore: number, round: RoundSeen): Outcome {
     return {
       verdict: "done",
       title: "Post REJECTED",
-      detail: round.finding === "code" ? "The disclosure token is not in the post; decided in code, no model involved." : "Validators agreed that at least one element of the brief is missing.",
+      detail:
+        round.finding === "code"
+          ? "The disclosure token is not in the post; decided in code, no model involved."
+          : round.finding === "unclear"
+            ? "This round produced no vote and the rounds left cannot reach an approval majority, so the post is final as rejected. No further round can be recorded."
+            : "The post has no approval majority within the campaign's rounds: at least one element of the brief is missing.",
     };
   }
   if (round.outcome === "vote_approve" || round.outcome === "vote_reject") {
@@ -135,7 +140,7 @@ export function roundOutcome(roundsBefore: number, round: RoundSeen): Outcome {
   return {
     verdict: "refused",
     title: "The round produced no vote",
-    detail: `Validators could not judge the post${round.reason ? ` (${round.reason})` : ""}. The round is kept as evidence and counts for nothing.`,
+    detail: `Validators could not judge the post${round.reason ? ` (${round.reason})` : ""}. The round is kept as evidence; it uses one of the post's rounds and is not an approval.`,
   };
 }
 

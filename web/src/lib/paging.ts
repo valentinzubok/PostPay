@@ -50,7 +50,11 @@ export function postActions(a: {
   me: string | null;
   payoutState?: string;
   canRule: boolean;
+  /** Rounds recorded and rounds the campaign allows; no rule button once they are equal. */
+  rounds?: number;
+  roundsAllowed?: number;
 }): { rule: boolean; claim: boolean } {
   const mine = !!a.me && a.creator.toLowerCase() === a.me.toLowerCase();
-  return { rule: !a.verdict && a.canRule, claim: mine && a.payoutState === "claimable" };
+  const roundsLeft = a.roundsAllowed === undefined || (a.rounds ?? 0) < a.roundsAllowed;
+  return { rule: !a.verdict && a.canRule && roundsLeft, claim: mine && a.payoutState === "claimable" };
 }

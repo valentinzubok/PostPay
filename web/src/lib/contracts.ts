@@ -43,8 +43,12 @@ export type Post = {
   last_round_at: number;
   approve_votes: number;
   reject_votes: number;
+  /** Rounds that produced no vote: a used round that is never an approval. */
+  unclear_votes?: number;
   verdict: "" | "approved" | "rejected";
   decided_by: string;
+  /** approval_majority | rejection_majority | no_approval_majority | disclosure_missing */
+  decided_reason?: string;
   decided_at: number;
   claimed: boolean;
   injection_flags: string[];
@@ -65,6 +69,8 @@ export type RoundRecord = {
   outcome: string;
   approve_votes: number;
   reject_votes: number;
+  unclear_votes?: number;
+  rounds_allowed?: number;
   verdict: string;
   injection_flags: string[];
 };
@@ -86,6 +92,8 @@ export type PostRow = {
   rounds: number;
   approve_votes: number;
   reject_votes: number;
+  unclear_votes?: number;
+  rounds_allowed?: number;
   payout_state: PayoutState;
 };
 

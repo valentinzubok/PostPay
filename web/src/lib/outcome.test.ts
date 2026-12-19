@@ -100,10 +100,16 @@ describe("rule_post", () => {
   it("a vote that is not final says more rounds are needed", () => {
     expect(roundOutcome(0, { round: 1, finding: "judged", outcome: "vote_reject", reason: "", verdict: "" }).detail).toContain("more rounds");
   });
-  it("an unclear round counts for nothing", () => {
+  it("an unclear round uses a round and is not an approval", () => {
     const o = roundOutcome(0, { round: 1, finding: "unclear", outcome: "no_vote", reason: "bad_elements", verdict: "" });
     expect(o.verdict).toBe("refused");
     expect(o.detail).toContain("bad_elements");
+    expect(o.detail).toContain("not an approval");
+  });
+  it("an unclear last round rejects the post for good", () => {
+    const o = roundOutcome(0, { round: 1, finding: "unclear", outcome: "final_rejected", reason: "model_says_unjudgeable", verdict: "rejected" });
+    expect(o.title).toContain("REJECTED");
+    expect(o.detail).toContain("No further round");
   });
 });
 

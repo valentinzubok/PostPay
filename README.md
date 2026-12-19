@@ -15,7 +15,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="MIT" /></a>
 </p>
 
-**Demo run on chain.** `postpay-launch`: 2 GEN escrowed; one post approved and paid 1 GEN, one rejected by validators, one rejected in code, one never ruled; 1 GEN back to the sponsor. Every transaction: [deploy record](STUDIO_DEV_DEPLOY.md).
+**On chain (v2).** `postpay-roundlimit` (1 round per post, 1 paid slot): post 0 ruled once and rejected; a second round on it, 925 s before the final deadline, refused with "the round limit is reached"; the later post 1 approved and paid 1 GEN. The v1 demo `postpay-launch` (one post approved and paid, one rejected by validators, one in code, one never ruled) ran on the superseded contract. Every transaction: [deploy record](STUDIO_DEV_DEPLOY.md).
 
 ---
 
@@ -46,7 +46,10 @@ rule_post(campaign_id, index)
                          anyone, one round of one post, a full interval after its previous round,
                          strictly BEFORE the final deadline. No disclosure token in the text ->
                          rejected in code. Otherwise validators answer per element present/missing
-                         and MUST AGREE ON `approved`; 1 or 3 rounds decide by majority, in code
+                         and MUST AGREE ON `approved`; 1 or 3 rounds decide by majority, in code.
+                         Never more rounds than rounds_required: one more reverts. An unclear
+                         round uses a round and is not an approval; without an approval
+                         majority in the configured rounds the post is final as rejected
 claim(campaign_id, index)
                          the creator of an approved post. The first max_posts approved posts IN
                          SUBMISSION ORDER are paid; before the final deadline a claim waits until
@@ -72,9 +75,10 @@ list_campaigns(offset, limit) / get_events(offset, limit)          paged, no glo
 | A verdict from part of a post | A post over 2000 characters, empty or unreadable is refused at submission; every accepted post is read whole | `test_a_post_longer_than_the_cap_is_refused`, `test_a_post_at_the_cap_is_accepted`, `test_an_unreadable_post_is_refused`, `test_an_empty_post_is_refused` |
 | The post talks the model into "approved" | The post and the brief are fenced as untrusted data, fence markers scrubbed; instruction-like phrasing is flagged to the model and stored with the round | `test_the_post_is_fenced_as_untrusted_data`, `test_fence_markers_inside_a_post_are_scrubbed`, `test_injection_phrasing_is_flagged_and_stored_with_the_round` |
 | Validators agree loosely and still disagree on whether the creator is paid | The consensus principle binds `approved`: one validator approving and another rejecting is a disagreement, the round reverts and records nothing. The contract re-checks `approved == all(elements)` | `test_the_principle_binds_approved`, `test_a_consensus_failure_reverts_and_records_nothing`, `test_a_forged_agreed_answer_with_approved_not_matching_the_elements_reverts`, `test_a_malformed_agreed_answer_reverts` |
-| A malformed or evasive model answer decides | Only a JSON array of exactly one real boolean per element counts; `"true"`, `1`, a wrong length, `unjudgeable` or a model error is an `unclear` round that counts for nothing (kept as evidence) | `test_a_malformed_or_unjudgeable_answer_counts_for_nothing`, `test_approved_is_computed_in_code_from_every_element` |
+| A malformed or evasive model answer decides | Only a JSON array of exactly one real boolean per element counts; `"true"`, `1`, a wrong length, `unjudgeable` or a model error is an `unclear` round: it never approves, it uses one of the post's rounds and is kept as evidence | `test_a_malformed_or_unjudgeable_answer_is_never_an_approval`, `test_approved_is_computed_in_code_from_every_element` |
 | A model "finds" a disclosure that is not there | The disclosure token is checked in code over the whole frozen text; without it the post is rejected in code, no model call | `test_a_missing_disclosure_is_rejected_in_code_without_the_model`, `test_a_missing_disclosure_is_final_in_one_round_even_with_three_rounds`, `test_a_present_disclosure_still_goes_to_validators` |
 | One odd reading decides a post | `rounds_required` = 3 decides by majority of agreed rounds a full interval apart, counted in code; an even number is refused | `test_three_rounds_decide_by_majority`, `test_two_agreeing_rounds_of_three_are_final`, `test_a_round_before_the_interval_is_refused`, `test_an_unclear_round_still_waits_a_full_interval` |
+| A post keeps being ruled after its round limit until a round approves it, and takes a slot from a later submission (steward rejection: a one-round campaign recorded an unclear ruling, then an approving second round) | `rule_post` checks the round limit first: a post never has more recorded rounds than the campaign's `rounds_required`, and a call for one more reverts with `UserError` "the round limit is reached". Every unclear or rejecting round uses up a configured round and is never an approval; as soon as the rounds left cannot bring the approvals to a majority (at the latest at the last configured round) the post is final as **rejected** and its slot stays with later posts. A reverted round (validators disagree) records nothing and uses nothing | `test_steward_one_round_unclear_then_a_second_ruling_is_refused_and_the_slot_goes_to_a_later_post`, `test_three_rounds_that_fall_short_of_an_approval_majority_are_rejected`, `test_three_rounds_that_reach_an_approval_majority_are_eligible`, `test_two_unclear_rounds_of_three_reject_because_no_majority_is_left`, `test_unclear_rounds_never_buy_an_extra_round`, `test_the_vote_rule_is_final_at_the_round_limit`, `test_a_decided_post_cannot_be_ruled_again` |
 | Whoever is ruled first takes the budget | The queue is submission order: the first `max_posts` approved posts by index are paid. A claim before the final deadline waits until every earlier post is decided; the answer never changes once given | `test_the_budget_goes_in_submission_order_not_ruling_order`, `test_a_claim_waits_for_an_earlier_undecided_post`, `test_the_queue_answer_never_changes_once_given`, `test_a_rejected_earlier_post_frees_the_slot`, `test_an_approved_post_after_the_budget_is_full_is_over_budget` |
 | An undecidable earlier post blocks payment forever | At the final deadline ruling stops and an unruled post counts as not approved, so every later claim resolves | `test_an_earlier_unruled_post_counts_as_not_approved_after_the_final_deadline`, `test_a_half_finished_three_round_post_is_not_approved_at_the_deadline`, `test_claims_after_the_final_deadline_still_pay` |
 | Transaction order at the deadline chooses who is paid | Submit only `now < submission_deadline`; rule only `now < final_deadline`; refund only `now >= final_deadline`; deadline checked first, before any fetch. `get_schedule` derives from the same comparisons | `test_submission_at_or_after_the_deadline_is_refused`, `test_submission_one_second_before_the_deadline_is_accepted`, `test_ruling_at_or_after_the_final_deadline_is_refused`, `test_ruling_one_second_before_the_final_deadline_is_accepted`, `test_refund_one_second_before_the_final_deadline_is_refused`, `test_refund_at_the_final_deadline_is_accepted`, `test_the_schedule_never_offers_rule_and_refund_at_the_same_second`, `test_the_ruling_window_fits_every_round_of_a_late_post` |
@@ -120,9 +124,9 @@ for `k`): identify a campaign by its sponsor as well as by its id.
 |---|---|
 | Console | **https://valentinzubok.github.io/PostPay/** (reads work with no wallet) |
 | Network | GenLayer Studio Dev / Studio Next — chain `61997` |
-| Contract | [`0x037A89580b51b058F1B9163f1a8818dDd1e01363`](https://explorer-studio-dev.genlayer.com/address/0x037A89580b51b058F1B9163f1a8818dDd1e01363) — CI checks the deployed code equals [`contracts/PostPay.py`](contracts/PostPay.py) (sha-256 `cdc875a74cca1f5222c5f737e09215331df0d1d3d3f58f7c237953a5c31a93f0`) |
+| Contract | [`0x5ED40940ECF4E76AaEeE341C9fDf162C7D477b5C`](https://explorer-studio-dev.genlayer.com/address/0x5ED40940ECF4E76AaEeE341C9fDf162C7D477b5C) (v2, with the round limit, deployed 2026-12-19) — CI checks the deployed code equals [`contracts/PostPay.py`](contracts/PostPay.py) (sha-256 `6da48182165acd09cbd6d8e8d3351839b33b7cccc0e4fa9ac30b17659e82af8f`). v1 `0x037A89580b51b058F1B9163f1a8818dDd1e01363` is superseded |
 | Runner | `py-genlayer:kzybg95x1gn21dw72m7hyg0maaap04n4nx55j9yt6fkdqxtz6bz0` (GenVM v0.4, current on the official runners page) |
-| Deploy record | [`STUDIO_DEV_DEPLOY.md`](STUDIO_DEV_DEPLOY.md) — the demo campaign `postpay-launch`: 27 transactions, 13 of them refused calls (sponsor submitting, duplicate URL, missing claim code, off-site post, second post, round before the interval, claim by a non-creator, claim of a rejected post, refund before and submission/ruling after the deadlines). One post approved and paid, one rejected by validators (wrong link), one rejected in code (no `#ad`), one never ruled; the unspent 1 GEN returned to the sponsor; contract balance 0. Raw log: [`docs/demo_run.log`](docs/demo_run.log). Steward fix run: a 21-post campaign whose post 20 was ruled and claimed by its creator, and a funded duplicate `open_campaign` reported as NOT opened with the 2 GEN credit (section "Steward fix: posts beyond 19 and duplicate open", log [`docs/steward_fix_run.log`](docs/steward_fix_run.log)) |
+| Deploy record | [`STUDIO_DEV_DEPLOY.md`](STUDIO_DEV_DEPLOY.md) — **v2 round-limit run** (`postpay-roundlimit`, 1 round, 1 slot): post 0 ruled once and rejected, a second `rule_post` on it 925 s before the final deadline refused with "the round limit is reached: post 0 has had 1 of 1 ruling round(s)", the later post 1 approved and paid; contract balance 0. Log: [`docs/roundlimit_run.log`](docs/roundlimit_run.log). History on v1: the demo campaign `postpay-launch`: 27 transactions, 13 of them refused calls (sponsor submitting, duplicate URL, missing claim code, off-site post, second post, round before the interval, claim by a non-creator, claim of a rejected post, refund before and submission/ruling after the deadlines). One post approved and paid, one rejected by validators (wrong link), one rejected in code (no `#ad`), one never ruled; the unspent 1 GEN returned to the sponsor; contract balance 0. Raw log: [`docs/demo_run.log`](docs/demo_run.log). Steward fix run: a 21-post campaign whose post 20 was ruled and claimed by its creator, and a funded duplicate `open_campaign` reported as NOT opened with the 2 GEN credit (section "Steward fix: posts beyond 19 and duplicate open", log [`docs/steward_fix_run.log`](docs/steward_fix_run.log)) |
 
 ## Demo posts
 
@@ -151,6 +155,9 @@ recorded".
   ([`paging.ts`](web/src/lib/paging.ts)): previous / next, one button per page (`0–19`, `20–39`, …), "post #" to jump
   to any index and "my post (#n)" for the connected creator. Ruling and claim buttons follow the same rule on every
   page, so the creator of post 20 (or 120) can run its round and claim it like post 0.
+* **No round beyond the limit.** Each post shows "round n of N" and its unclear rounds; the ruling button is not
+  offered once a post is decided or has used its campaign's rounds, and an unclear last round is reported as
+  "Post REJECTED … No further round can be recorded."
 * **A duplicate id is never "opened".** Before `open_campaign` the console reads the campaign under that id and your
   credit; after it, it reads both again. A credit that grew by the deposit, or an id that already existed before the
   call (also when it is your own campaign), is reported as **NOT opened** with the credited amount; only an id that
@@ -159,7 +166,7 @@ recorded".
 
 ```bash
 cd web && npm install
-npm test        # 45 tests
+npm test        # 46 tests
 npm run dev     # http://localhost:3031
 ```
 
@@ -167,7 +174,7 @@ npm run dev     # http://localhost:3031
 
 ```bash
 pip install -r requirements-dev.txt
-python3 -m pytest -q      # 134 tests (92 test functions, some parametrized)
+python3 -m pytest -q      # 141 tests (98 test functions, some parametrized)
 ```
 
 [`tests/test_postpay.py`](tests/test_postpay.py) is grouped like the risk table above; every test it names exists

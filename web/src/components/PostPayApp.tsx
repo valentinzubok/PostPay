@@ -128,7 +128,15 @@ function PostView({
   onClaim: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const acts = postActions({ creator: p.creator, verdict: p.verdict, me, payoutState: row?.payout_state, canRule });
+  const acts = postActions({
+    creator: p.creator,
+    verdict: p.verdict,
+    me,
+    payoutState: row?.payout_state,
+    canRule,
+    rounds: p.rounds,
+    roundsAllowed: d.campaign.rounds_required,
+  });
   const nextAt = p.rounds > 0 ? p.last_round_at + d.campaign.round_interval : 0;
   const ready = !!d.schedule && d.schedule.now >= nextAt;
   return (
@@ -137,7 +145,8 @@ function PostView({
         post {p.index} · {p.verdict || "undecided"}
       </strong>{" "}
       <span className="muted">
-        by {short(p.creator)} · {utc(p.submitted_at)} · votes {p.approve_votes} approve / {p.reject_votes} reject ·{" "}
+        by {short(p.creator)} · {utc(p.submitted_at)} · round {p.rounds} of {d.campaign.rounds_required} · votes {p.approve_votes} approve / {p.reject_votes} reject
+        {p.unclear_votes ? ` / ${p.unclear_votes} no vote` : ""} ·{" "}
         {row ? PAYOUT_WORDS[row.payout_state] || row.payout_state : ""}
       </span>
       <p className="hashline">
@@ -671,7 +680,9 @@ export function PostPayApp() {
       <section className="card" aria-label="Demo run">
         <h2>Demo run, recorded on chain</h2>
         <p>
-          <code>postpay-launch</code>: 2 GEN escrowed. 1 post approved and paid 1 GEN, 1 rejected by validators (wrong link), 1 rejected in code (no #ad), 1 never ruled; 1 GEN back to the sponsor.
+          <code>postpay-roundlimit</code>: 1 GEN escrowed, 1 ruling round per post, 1 paid slot. Post 0 was ruled once and rejected; a second
+          round on it, sent 925 s before the final deadline, was refused (&quot;the round limit is reached&quot;). The later post 1 was approved and
+          took the slot: 1 GEN paid. The v1 demo <code>postpay-launch</code> ran on the superseded contract.
         </p>
         <p className="muted">
           Every transaction: <a href={`${GITHUB}/blob/main/STUDIO_DEV_DEPLOY.md`}>deploy record</a> · the same records are read live below.

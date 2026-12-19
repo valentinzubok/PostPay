@@ -42,6 +42,9 @@ describe("posts beyond index 19", () => {
   it("the creator of post 20 gets the ruling and the claim action like post 0", () => {
     // Undecided, ruling open: anyone may run a round.
     expect(postActions({ creator: ME, verdict: "", me: ME, payoutState: "pending", canRule: true })).toEqual({ rule: true, claim: false });
+    expect(postActions({ creator: ME, verdict: "", me: ME, payoutState: "pending", canRule: true, rounds: 1, roundsAllowed: 3 }).rule).toBe(true);
+    // never offer a round beyond the campaign's round limit
+    expect(postActions({ creator: ME, verdict: "", me: ME, payoutState: "pending", canRule: true, rounds: 1, roundsAllowed: 1 }).rule).toBe(false);
     // Approved and claimable: only its creator sees the claim button.
     expect(postActions({ creator: ME.toLowerCase(), verdict: "approved", me: ME, payoutState: "claimable", canRule: false })).toEqual({ rule: false, claim: true });
     expect(postActions({ creator: OTHER, verdict: "approved", me: ME, payoutState: "claimable", canRule: false }).claim).toBe(false);
